@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.png">
+<title>TechHive by Techmindz — soft launch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: #0c1630;
+    --deep: #060b1c;
+    --red: #e3262a;
+    --gold: #f5b83d;
+    --chalk: #f3f5fa;
+    --haze: #8d99b8;
+    --ring: min(68vmin, 34rem);
+    --ease: cubic-bezier(.2, .8, .2, 1);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    overflow: hidden;
+    color: var(--chalk);
+    font: 400 1.125rem/1.5 "Instrument Sans", system-ui, sans-serif;
+    background: radial-gradient(120% 90% at 50% 40%, var(--night), var(--deep));
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+
+  header {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 3;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 1.5rem clamp(1.25rem, 4vw, 2.5rem);
+  }
+  header img { height: 3.25rem; }
+  .tools { display: flex; gap: .5rem; }
+  .tool {
+    font: 500 .875rem/1 "Instrument Sans", sans-serif; color: var(--haze);
+    background: none; border: 1px solid rgba(141, 153, 184, .3); border-radius: 999px;
+    padding: .55rem .9rem; cursor: pointer; transition: color .2s, border-color .2s;
+  }
+  .tool:hover { color: var(--chalk); border-color: var(--haze); }
+  .tool:focus-visible, .btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+
+  .screen {
+    position: fixed; inset: 0; z-index: 1;
+    display: grid; place-items: center; align-content: center; gap: 2rem;
+    text-align: center; padding: 6rem 1.5rem 3rem;
+    opacity: 0; visibility: hidden; transition: opacity .5s, visibility 0s .5s;
+  }
+  body[data-state="idle"] #idle,
+  body[data-state="counting"] #counting,
+  body[data-state="live"] #live { opacity: 1; visibility: visible; transition: opacity .5s; }
+
+  /* headlines: letters rise in one after another */
+  .title {
+    font: 800 clamp(2.5rem, 7.5vw, 6rem)/1 "Bricolage Grotesque", sans-serif;
+    letter-spacing: -.03em; max-width: 18ch; text-wrap: balance;
+  }
+  .title .w { display: inline-block; white-space: nowrap; }
+  .title .l { display: inline-block; opacity: 0; transform: translateY(.6em) rotate(6deg); }
+  .screen.show .title .l { animation: letter .7s var(--ease) forwards; animation-delay: calc(var(--i) * 28ms); }
+  @keyframes letter { to { opacity: 1; transform: none; } }
+  .sub { color: var(--haze); max-width: 40ch; opacity: 0; }
+  .screen.show .sub { animation: fade .8s var(--ease) .6s forwards; }
+  @keyframes fade { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+  .btn {
+    font: 700 1.25rem/1 "Bricolage Grotesque", sans-serif; color: var(--chalk);
+    background: var(--red); border: 0; border-radius: 999px;
+    padding: 1.2rem 2.4rem; cursor: pointer; position: relative;
+    box-shadow: 0 0 0 0 rgba(227, 38, 42, .55);
+    animation: breathe 2.4s ease-in-out infinite;
+    transition: transform .2s var(--ease);
+  }
+  .btn:hover { transform: scale(1.05); }
+  .btn:active { transform: scale(.97); }
+  @keyframes breathe { 50% { box-shadow: 0 0 0 18px rgba(227, 38, 42, 0); } }
+  .actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 1rem; }
+  a.btn { text-decoration: none; display: inline-block; }
+  .btn.ghost { background: none; border: 1px solid rgba(141, 153, 184, .4); font-size: 1rem; padding: .9rem 1.6rem; animation: none; }
+  .hint { color: var(--haze); font-size: .9rem; }
+  kbd { font: inherit; color: var(--chalk); border: 1px solid rgba(141, 153, 184, .4); border-radius: 4px; padding: 0 .35rem; }
+
+  /* countdown ring */
+  .dial { position: relative; width: var(--ring); aspect-ratio: 1; }
+  .dial svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  .track { fill: none; stroke: rgba(141, 153, 184, .14); stroke-width: 2; }
+  .sweep { fill: none; stroke: var(--red); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 0; }
+  body[data-state="counting"] .sweep { animation: sweep 10s linear forwards; }
+  @keyframes sweep { to { stroke-dashoffset: 100; } }
+  .seg { stroke: var(--chalk); stroke-width: 3; stroke-linecap: round; transition: stroke .3s, opacity .3s; }
+  .seg.off { stroke: var(--haze); opacity: .25; }
+  .wave { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--red); opacity: 0; }
+  .wave.go { animation: wave .9s var(--ease); }
+  @keyframes wave { from { opacity: .7; transform: scale(.8); } to { opacity: 0; transform: scale(1.35); } }
+
+  .num { position: absolute; inset: 0; display: grid; place-items: center; }
+  .num span {
+    grid-area: 1 / 1;
+    font: 800 calc(var(--ring) * .5)/1 "Bricolage Grotesque", sans-serif;
+    font-variant-numeric: tabular-nums; letter-spacing: -.05em;
+  }
+  .num span.in { animation: numIn .45s var(--ease) both; }
+  .num span.out { animation: numOut .45s ease-in forwards; }
+  .num span.hot { color: var(--red); text-shadow: 0 0 60px rgba(227, 38, 42, .45); }
+  @keyframes numIn { from { opacity: 0; transform: scale(.55); filter: blur(14px); } }
+  @keyframes numOut { to { opacity: 0; transform: scale(1.9); filter: blur(10px); } }
+
+  .feed { height: 2rem; position: relative; width: 100%; display: grid; justify-items: center; }
+  .feed span { grid-area: 1 / 1; font: 600 1.375rem/2rem "Instrument Sans", sans-serif; color: var(--chalk); }
+  .feed span::before { content: "✓ "; color: var(--gold); }
+  .feed span.in { animation: feedIn .4s var(--ease) both; }
+  .feed span.out { animation: feedOut .3s ease-in forwards; }
+  @keyframes feedIn { from { opacity: 0; transform: translateY(100%); } }
+  @keyframes feedOut { to { opacity: 0; transform: translateY(-100%); } }
+
+  .stage.hit { animation: hit .35s ease-out; }
+  @keyframes hit { 30% { transform: scale(1.03); } }
+
+  /* launch */
+  .flash { position: fixed; inset: 0; background: var(--chalk); opacity: 0; pointer-events: none; z-index: 4; }
+  .flash.go { animation: flash .9s ease-out; }
+  @keyframes flash { from { opacity: .95; } }
+  .live-badge {
+    display: inline-flex; align-items: center; gap: .55rem;
+    font-weight: 600; color: var(--gold); opacity: 0;
+  }
+  .live-badge::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--red); animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .screen.show .live-badge { animation: fade .6s var(--ease) forwards; }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; max-width: 46rem; list-style: none; padding: 0; }
+  .chips li {
+    border: 1px solid rgba(141, 153, 184, .3); border-radius: 999px; padding: .45rem 1rem;
+    opacity: 0; background: rgba(12, 22, 48, .6);
+  }
+  .screen.show .chips li { animation: fade .5s var(--ease) forwards; animation-delay: calc(1s + var(--i) * 80ms); }
+
+  /* ---------- TechHive loader (10 s, then the LMS) ---------- */
+  #loader { position: fixed; inset: 0; z-index: 10; background: #05091a; overflow: hidden; }
+  #loader[hidden] { display: none; }
+  #hive3d { z-index: 1; }
+  .ld-vignette { position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background: radial-gradient(60% 55% at 50% 48%, transparent 30%, rgba(5, 9, 26, .55) 70%, #05091a); }
+  .ld-badge { position: absolute; left: 50%; top: 50%; width: 7rem; margin: -2.6rem 0 0 -3.5rem; z-index: 4;
+    display: grid; justify-items: center; gap: .45rem; will-change: transform; }
+  .ld-badge .hex, .ld-badge .hex::before { clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+  .ld-badge .hex { position: relative; width: 3.8rem; aspect-ratio: 1 / 1.1547; display: grid; place-items: center;
+    background: linear-gradient(160deg, var(--gold), rgba(245, 184, 61, .25)); }
+  .ld-badge .hex::before { content: ""; position: absolute; inset: 2px; background: linear-gradient(165deg, #1b2a57, #0a1229); }
+  .ld-badge svg { position: relative; width: 1.7rem; }
+  .ld-badge small { font: 600 .7rem/1 "Instrument Sans", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--chalk); opacity: .8; white-space: nowrap; }
+  .ico { fill: none; stroke: var(--gold); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ld-center { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: .9rem; pointer-events: none; }
+  .comb { width: min(30vmin, 13rem); overflow: visible; will-change: transform; }
+  .ld-center, .brand .l { will-change: transform, opacity; }
+  .cell polygon { fill: rgba(10, 18, 41, .92); stroke: var(--gold); stroke-width: 1.3; }
+  .cell.core polygon { fill: var(--gold); stroke: #ffe2a3; }
+  .wing { fill: #fff; opacity: .85; transform-box: fill-box; transform-origin: 50% 100%; animation: flap .09s ease-in-out infinite alternate; }
+  @keyframes flap { to { transform: scaleY(.45); } }
+  .brand { position: relative; display: flex; perspective: 700px; overflow: hidden; padding: 0 .1em .08em;
+    font: 800 clamp(3.2rem, 10vw, 7.5rem)/1 "Bricolage Grotesque", sans-serif; letter-spacing: -.04em; }
+  .brand .l { display: inline-block; }
+  .brand .gold { color: var(--gold); text-shadow: 0 0 22px rgba(245, 184, 61, .5); }
+  .shine { position: absolute; inset: 0; mix-blend-mode: overlay; transform: translateX(-120%);
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .9) 50%, transparent 65%); }
+  .by { display: flex; align-items: center; gap: .8rem; color: var(--haze); font-size: .95rem; letter-spacing: .35em; text-transform: uppercase; }
+  .by img { height: 3.4rem; }
+  .ld-foot { position: absolute; left: 50%; bottom: clamp(1.5rem, 7vh, 3.5rem); z-index: 5; transform: translateX(-50%);
+    width: min(28rem, 82vw); display: grid; grid-template-columns: 1fr auto; gap: .65rem 1rem; color: var(--haze); font-size: .95rem; }
+  #ldPct { color: var(--chalk); font-variant-numeric: tabular-nums; font-weight: 600; }
+  .bar { grid-column: 1 / -1; height: 3px; border-radius: 3px; background: rgba(141, 153, 184, .18); overflow: hidden; }
+  .bar i { display: block; height: 100%; transform: scaleX(0); transform-origin: left; will-change: transform; background: linear-gradient(90deg, var(--red), var(--gold)); box-shadow: 0 0 14px var(--gold); }
+  .ld-flash { position: absolute; inset: 0; z-index: 6; opacity: 0; pointer-events: none; background: radial-gradient(circle, #fffaf0, #ffd27a 55%, var(--gold)); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *:not(.wing), *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition: none !important; }
+    body[data-state="counting"] .sweep { animation-duration: 10s !important; }
+  }
+</style>
+</head>
+<body data-state="idle">
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="flash" id="flash"></div>
+
+<header>
+  <img src="techmindz-logo.png" alt="Techmindz">
+  <div class="tools">
+    <button class="tool" id="sound" type="button" aria-pressed="true">Sound on</button>
+    <button class="tool" id="full" type="button">Full screen</button>
+  </div>
+</header>
+
+<section class="screen show" id="idle">
+  <h1 class="title" data-split>A new classroom, ten seconds away</h1>
+  <p class="sub">The soft launch of TechHive by Techmindz</p>
+  <button class="btn" id="start" type="button">Start countdown</button>
+  <p class="hint">Press <kbd>Space</kbd> to start, <kbd>F</kbd> for full screen</p>
+</section>
+
+<section class="screen" id="counting" aria-live="assertive">
+  <div class="stage" id="stage">
+    <div class="dial">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="track" cx="100" cy="100" r="92"/>
+        <circle class="sweep" cx="100" cy="100" r="92" pathLength="100"/>
+        <g id="segs"></g>
+      </svg>
+      <div class="wave" id="wave"></div>
+      <div class="num" id="num" role="timer"></div>
+    </div>
+  </div>
+  <div class="feed" id="feed"></div>
+</section>
+
+<section class="screen" id="live">
+  <p class="live-badge">Live now</p>
+  <h1 class="title" data-split>TechHive is live</h1>
+  <p class="sub">Welcome to the new classroom. Everything your batch needs, in one place.</p>
+  <ul class="chips" id="chips"></ul>
+  <div class="actions">
+    <a class="btn" id="open" href="#">Open TechHive</a>
+    <button class="btn ghost" id="again" type="button">Run it again</button>
+  </div>
+</section>
+
+<div id="loader" hidden aria-live="polite">
+  <canvas id="hive3d" aria-hidden="true"></canvas>
+  <div class="ld-vignette"></div>
+  <div id="ldBadges" aria-hidden="true"></div>
+  <div class="ld-center">
+    <svg class="comb" id="comb" viewBox="-42 -42 84 84" aria-hidden="true"></svg>
+    <h1 class="brand" id="brand" aria-label="TechHive">Tech<span class="gold">Hive</span></h1>
+    <p class="by">by <img src="techmindz-logo.png" alt="Techmindz"></p>
+  </div>
+  <div class="ld-foot">
+    <span id="ldStatus">Waking the hive…</span><span id="ldPct">0%</span>
+    <div class="bar"><i id="ldBar"></i></div>
+  </div>
+  <div class="ld-flash" id="ldFlash"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+                 "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+<script>
+  const LMS_URL = "https://lmsdemo.techmindz.com/login";
+  const FROM = 10;
+  const MODULES = ["Batches", "Attendance", "Assignments", "Module evaluations", "Fees", "Chat with voice notes", "Certificates", "Placement"];
+  const $ = id => document.getElementById(id);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ---------- text + ring setup ----------
+  let li = 0;
+  document.querySelectorAll("[data-split]").forEach(el => {
+    el.setAttribute("aria-label", el.textContent);
+    el.innerHTML = el.textContent.split(" ").map(w =>
+      `<span class="w" aria-hidden="true">${[...w].map(c => `<span class="l" style="--i:${li++}">${c}</span>`).join("")}</span>`
+    ).join(" ");
+    li = 0;
+  });
+  $("chips").innerHTML = MODULES.map((m, i) => `<li style="--i:${i}">${m}</li>`).join("");
+  $("segs").innerHTML = Array.from({ length: FROM }, (_, i) => {
+    const a = (i / FROM) * Math.PI * 2;
+    const p = r => `${100 + Math.cos(a) * r} ${100 + Math.sin(a) * r}`;
+    const [x1, y1] = p(80).split(" "), [x2, y2] = p(72).split(" ");
+    return `<line class="seg" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  }).join("");
+  const segs = [...$("segs").children];
+
+  // swap in a new line of text: old one animates out, new one in
+  function swap(box, text, cls = "") {
+    box.querySelectorAll("span:not(.out)").forEach(s => {
+      s.className += " out";
+      s.addEventListener("animationend", () => s.remove(), { once: true });
+      if (reduced) s.remove();
+    });
+    const s = document.createElement("span");
+    s.className = `in ${cls}`;
+    s.textContent = text;
+    box.append(s);
+  }
+
+  function replay(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+
+  function showScreen(state) {
+    document.body.dataset.state = state;
+    document.querySelectorAll(".screen").forEach(s => s.classList.remove("show"));
+    void document.body.offsetWidth;
+    $(state).classList.add("show");
+  }
+
+  // ---------- sound (generated, no files) ----------
+  let audio, soundOn = true;
+  function beep(freq, dur = .12, vol = .18, type = "sine") {
+    if (!soundOn) return;
+    audio ??= new AudioContext();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g).connect(audio.destination);
+    o.start(t); o.stop(t + dur);
+  }
+  $("sound").onclick = () => {
+    soundOn = !soundOn;
+    $("sound").textContent = soundOn ? "Sound on" : "Sound off";
+    $("sound").setAttribute("aria-pressed", soundOn);
+  };
+  const fullscreen = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  $("full").onclick = fullscreen;
+
+  // ---------- countdown ----------
+  let timer = null;
+  function start() {
+    if (document.body.dataset.state === "counting") return;
+    segs.forEach(s => s.classList.remove("off"));
+    $("num").innerHTML = $("feed").innerHTML = "";
+    showScreen("counting");
+    const t0 = performance.now();
+    let n = FROM;
+    const step = () => {
+      if (n === 0) return launch();
+      const hot = n <= 3;
+      swap($("num"), n, hot ? "hot" : "");
+      if (MODULES[FROM - n]) swap($("feed"), MODULES[FROM - n]);
+      segs[FROM - n].classList.add("off");
+      replay($("wave"), "go");
+      if (hot) replay($("stage"), "hit");
+      beep(hot ? 1320 : 880, hot ? .2 : .1, hot ? .22 : .15);
+      n--;
+      // schedule against the start time so the seconds don't drift
+      timer = setTimeout(step, t0 + (FROM - n) * 1000 - performance.now());
+    };
+    step();
+  }
+
+  function launch() {
+    replay($("flash"), "go");
+    showScreen("live");
+    burst();
+    [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, .9, .16, "triangle"), i * 110));
+  }
+
+  // low synth swell under the loader
+  function riser(dur) {
+    if (!soundOn) return;
+    audio ??= new AudioContext();
+    const t = audio.currentTime, o = audio.createOscillator(), f = audio.createBiquadFilter(), g = audio.createGain();
+    o.type = "sawtooth";
+    o.frequency.setValueAtTime(55, t); o.frequency.exponentialRampToValueAtTime(220, t + dur);
+    f.type = "lowpass";
+    f.frequency.setValueAtTime(180, t); f.frequency.exponentialRampToValueAtTime(2600, t + dur);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.07, t + dur * .9); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(f).connect(g).connect(audio.destination);
+    o.start(t); o.stop(t + dur);
+  }
+
+  // Open → 10 s TechHive loader (module script below) → LMS
+  let gone = false;
+  window.goLms = () => { if (!gone) { gone = true; location.href = LMS_URL; } };
+  $("open").href = LMS_URL;
+  $("open").onclick = e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; // new-tab clicks skip the show
+    e.preventDefault();
+    $("loader").hidden = false;
+    riser(9.4);
+    dispatchEvent(new Event("hive:start"));
+    window.hiveSafety = setTimeout(goLms, 10600); // safety net if the CDN scripts failed to load
+  };
+  $("start").onclick = start;
+  $("again").onclick = start;
+  addEventListener("keydown", e => {
+    if (e.repeat || !$("loader").hidden) return;
+    if (e.code === "Space") { e.preventDefault(); start(); }
+    else if (e.key === "f" || e.key === "F") fullscreen();
+    else if (e.key === "m" || e.key === "M") $("sound").click();
+  });
+
+  // ---------- canvas: chalk dust always, caps + confetti at launch ----------
+  const cv = $("fx"), cx = cv.getContext("2d");
+  let W, H, dpr;
+  function size() {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  size(); addEventListener("resize", size);
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const dust = Array.from({ length: reduced ? 0 : 70 }, () => ({ x: rand(0, 1), y: rand(0, 1), r: rand(.6, 1.8), v: rand(.00005, .0002), a: rand(.1, .45) }));
+  let bits = [];
+  const COLORS = ["#e3262a", "#f5b83d", "#f3f5fa", "#8d99b8"];
+
+  function burst() {
+    if (reduced) return;
+    const from = [[0, H], [W, H], [W / 2, H]];
+    for (let i = 0; i < 190; i++) {
+      const [ox, oy] = from[i % 3];
+      const cap = i % 4 === 0;
+      const dir = ox === 0 ? 1 : ox === W ? -1 : rand(-.5, .5);
+      bits.push({
+        cap, x: ox, y: oy,
+        vx: dir * rand(2, 9) + rand(-1.5, 1.5),
+        vy: -rand(.9, 1.45) * Math.sqrt(H) * 1.05,
+        rot: rand(0, 6.28), vr: rand(-.15, .15),
+        flip: rand(0, 6.28), vf: rand(.05, .2),
+        s: cap ? rand(24, 40) : rand(6, 11),
+        c: COLORS[i % COLORS.length], life: 1
+      });
+    }
+  }
+
+  function drawCap(b) {
+    const s = b.s;
+    cx.fillStyle = "#c9d0e0";
+    cx.fillRect(-s * .42, 0, s * .84, s * .42);              // skull cap
+    cx.fillStyle = "#f3f5fa";
+    cx.beginPath(); cx.moveTo(-s, 0); cx.lineTo(0, -s * .45); cx.lineTo(s, 0); cx.lineTo(0, s * .45); cx.closePath(); cx.fill();
+    cx.strokeStyle = "#f5b83d"; cx.lineWidth = 2;              // tassel
+    cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(s * .75, s * .2); cx.lineTo(s * .75, s * .7); cx.stroke();
+  }
+
+  let last = performance.now();
+  function frame(now) {
+    if (!$("loader").hidden) return requestAnimationFrame(frame); // covered by the loader; free the frame budget
+    const dt = Math.min((now - last) / 16.67, 3); last = now;
+    cx.clearRect(0, 0, W, H);
+    for (const d of dust) {
+      d.y -= d.v * dt; if (d.y < -.02) { d.y = 1.02; d.x = rand(0, 1); }
+      cx.globalAlpha = d.a; cx.fillStyle = "#f3f5fa";
+      cx.beginPath(); cx.arc(d.x * W, d.y * H, d.r, 0, 6.28); cx.fill();
+    }
+    for (const b of bits) {
+      b.vy += .32 * dt; b.vx *= .992; b.vy *= .992;
+      if (b.vy > 3.2) b.vy = 3.2;                               // flutter down slowly
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      b.rot += b.vr * dt; b.flip += b.vf * dt;
+      if (b.y > H * .2 && b.vy > 0) b.life -= .0025 * dt;
+      cx.globalAlpha = Math.max(b.life, 0);
+      cx.save(); cx.translate(b.x, b.y); cx.rotate(b.rot); cx.scale(1, Math.cos(b.flip));
+      if (b.cap) drawCap(b);
+      else { cx.fillStyle = b.c; cx.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2); }
+      cx.restore();
+    }
+    bits = bits.filter(b => b.life > 0 && b.y < H + 60);
+    cx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+</script>
+
+<script type="module">
+  import * as THREE from "three";
+  import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+  import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+  import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+  import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+  const $ = id => document.getElementById(id);
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const { smoothstep, lerp } = THREE.MathUtils;
+  const ease = x => 1 - Math.pow(1 - Math.min(Math.max(x, 0), 1), 3);
+
+  // ---------- clipart (lucide-style strokes, 24×24) ----------
+  const ICONS = {
+    cap: '<path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+    code: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
+    mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>',
+    award: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>',
+    brief: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+    laptop: '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
+    chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>'
+  };
+  const BADGES = [["cap", "Courses"], ["users", "Batches"], ["calendar", "Attendance"], ["book", "Assignments"], ["code", "Evaluations"],
+                  ["laptop", "Live classes"], ["mic", "Voice notes"], ["chat", "Chat"], ["award", "Certificates"], ["brief", "Placement"]];
+  const STATUS = ["Waking the hive…", "Gathering your batches…", "Syncing attendance…", "Stacking assignments…",
+                  "Tuning voice notes…", "Polishing certificates…", "Opening the doors…"];
+
+  $("ldBadges").innerHTML = BADGES.map(([i, label]) =>
+    `<div class="ld-badge"><div class="hex"><svg class="ico" viewBox="0 0 24 24">${ICONS[i]}</svg></div><small>${label}</small></div>`).join("");
+
+  // honeycomb logo: gold core with a bee, six icon cells around it
+  const hexPts = (cx, cy, r) => Array.from({ length: 6 }, (_, k) => {
+    const a = Math.PI / 180 * (60 * k - 90);
+    return `${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`;
+  }).join(" ");
+  const ring = ["cap", "code", "mic", "award", "book", "users"];
+  const bee = `<g class="bee">
+      <g transform="rotate(-28 -2 -3)"><ellipse class="wing" cx="-4" cy="-6" rx="3.4" ry="5.5"/></g>
+      <g transform="rotate(28 2 -3)"><ellipse class="wing" cx="4" cy="-6" rx="3.4" ry="5.5"/></g>
+      <ellipse cx="0" cy="1.5" rx="5" ry="6.8" fill="#0c1630"/>
+      <path d="M-4.6 0h9.2M-4.4 4h8.8" stroke="#f5b83d" stroke-width="1.7"/>
+      <path d="M0 8.2v2" stroke="#0c1630" stroke-width="1.4" stroke-linecap="round"/></g>`;
+  $("comb").innerHTML = `<g class="cell core"><polygon points="${hexPts(0, 0, 13)}"/>${bee}</g>` +
+    ring.map((ic, k) => {
+      const a = Math.PI / 3 * k, d = 14 * Math.sqrt(3), x = Math.cos(a) * d, y = Math.sin(a) * d;
+      return `<g class="cell"><polygon points="${hexPts(x, y, 13)}"/><g transform="translate(${x - 7} ${y - 7}) scale(.58)" class="ico">${ICONS[ic]}</g></g>`;
+    }).join("");
+  $("brand").innerHTML = [..."TechHive"].map((c, i) => `<span class="l${i > 3 ? " gold" : ""}" aria-hidden="true">${c}</span>`).join("") + '<span class="shine"></span>';
+
+  // ---------- three.js: a honeycomb floor that rises, pulses and glows, with a swarm of light "bees" ----------
+  const renderer = new THREE.WebGLRenderer({ canvas: $("hive3d"), antialias: false, powerPreference: "high-performance", stencil: false });
+  renderer.setPixelRatio(1); // bloom hides the aliasing; 1x keeps 60 fps on laptop GPUs
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x05091a);
+  scene.fog = new THREE.FogExp2(0x05091a, .045);
+  const camera = new THREE.PerspectiveCamera(50, 1, .1, 200);
+  scene.add(new THREE.HemisphereLight(0x8da0ff, 0x05091a, .7));
+  const key = new THREE.PointLight(0xf5b83d, 80, 40, 1.6); key.position.set(0, 6, 0); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xe3262a, 1.4); rim.position.set(-8, 4, -6); scene.add(rim);
+
+  const cells = [], N = 11;
+  for (let q = -N; q <= N; q++)
+    for (let r = Math.max(-N, -q - N); r <= Math.min(N, -q + N); r++) {
+      const x = Math.sqrt(3) * (q + r / 2), z = 1.5 * r;
+      cells.push({ x, z, d: Math.hypot(x, z), seed: Math.random() });
+    }
+  const geo = new THREE.CylinderGeometry(.92, .92, 1, 6); geo.translate(0, .5, 0);
+  const comb = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ metalness: .4, roughness: .4 }), cells.length);
+  comb.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(comb);
+  const BASE = new THREE.Color(0x17244d), GOLD = new THREE.Color(0xf5b83d), HOT = new THREE.Color(0xffd27a).multiplyScalar(4);
+  const dummy = new THREE.Object3D(), col = new THREE.Color();
+
+  const spriteCv = document.createElement("canvas"); spriteCv.width = spriteCv.height = 64;
+  const sg = spriteCv.getContext("2d"), grad = sg.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, "#fff"); grad.addColorStop(.25, "rgba(255,210,122,.9)"); grad.addColorStop(1, "rgba(255,210,122,0)");
+  sg.fillStyle = grad; sg.fillRect(0, 0, 64, 64);
+  const bees = Array.from({ length: 420 }, () => ({ r: rand(1.5, 12), a: rand(0, 6.28), s: rand(.25, .9) * (Math.random() < .5 ? -1 : 1), y: rand(.6, 4.5), f: rand(1, 3), p: rand(0, 6.28) }));
+  const beePos = new Float32Array(bees.length * 3);
+  const beeGeo = new THREE.BufferGeometry(); beeGeo.setAttribute("position", new THREE.BufferAttribute(beePos, 3));
+  const beeMat = new THREE.PointsMaterial({ size: .32, map: new THREE.CanvasTexture(spriteCv), color: 0xffd27a, transparent: true, opacity: 0,
+                                           depthWrite: false, blending: THREE.AdditiveBlending });
+  scene.add(new THREE.Points(beeGeo, beeMat));
+
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .95, .55, .78);
+  composer.addPass(bloom);
+  const bloomSize = bloom.setSize.bind(bloom);
+  bloom.setSize = (w, h) => bloomSize(w / 2, h / 2); // half-res glow: 4x cheaper, looks the same
+  composer.addPass(new OutputPass());
+  function resize() {
+    renderer.setSize(innerWidth, innerHeight, false);
+    composer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  }
+  addEventListener("resize", resize);
+
+  const look = new THREE.Vector3(), RUSH_TO = new THREE.Vector3(0, 2.2, 1.2);
+  function update(t) {
+    // camera: drop in from above, slow orbit, then rush into the hive
+    const intro = ease(t / 3), orbit = Math.max(t - 3, 0) * .09, rush = ease((t - 9.1) / .9);
+    const rad = lerp(16, 13, intro), h = lerp(20, 8, intro) - Math.max(t - 3, 0) * .35;
+    camera.position.set(Math.sin(orbit) * rad, h, Math.cos(orbit) * rad).lerp(RUSH_TO, rush);
+    look.set(0, lerp(0, 1.4, intro), 0);
+    camera.lookAt(look);
+    comb.rotation.y = t * .04;
+
+    const ringR = ((t - 2) * 7) % 24, core = smoothstep(t, 6.8, 9);
+    cells.forEach((c, i) => {
+      const rise = smoothstep(t * 7 - c.d, 0, 3);
+      const wave = Math.sin(c.d * .55 - t * 2.6) * .5 + .5;
+      const pulse = t > 2 ? Math.exp(-((c.d - ringR) ** 2) * .8) : 0;
+      const glow = core * Math.exp(-c.d * .35);
+      dummy.position.set(c.x, 0, c.z);
+      dummy.scale.set(1, ((.15 + wave * .9 + c.seed * .4) + glow * 2.5) * rise + .001, 1);
+      dummy.updateMatrix();
+      comb.setMatrixAt(i, dummy.matrix);
+      col.copy(BASE).lerp(GOLD, wave * .18 * rise).lerp(HOT, Math.min(1, pulse * .7 + glow));
+      comb.setColorAt(i, col);
+    });
+    comb.instanceMatrix.needsUpdate = comb.instanceColor.needsUpdate = true;
+
+    // swarm: orbit, then spiral in to the logo
+    const gather = ease((t - 7) / 2.2);
+    beeMat.opacity = smoothstep(t, .8, 2.4);
+    bees.forEach((b, i) => {
+      const a = b.a + t * b.s * (1 + gather * 2), r = lerp(b.r, .5 + b.r * .08, gather);
+      beePos[i * 3] = Math.cos(a) * r;
+      beePos[i * 3 + 1] = lerp(b.y + Math.sin(t * b.f + b.p) * .45, 2.4, gather * .8);
+      beePos[i * 3 + 2] = Math.sin(a) * r;
+    });
+    beeGeo.attributes.position.needsUpdate = true;
+    bloom.strength = .95 + core * .8;
+  }
+
+  // compile every shader now, so the first frame after the click doesn't hitch
+  resize(); update(0); composer.render();
+  const gl = renderer.getContext(), dbg = gl.getExtension("WEBGL_debug_renderer_info");
+  console.info("TechHive GPU:", dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : "unknown");
+
+  // ---------- the 10-second show ----------
+  function playShow() {
+    resize();
+    const W = innerWidth, H = innerHeight, badges = gsap.utils.toArray(".ld-badge");
+    const tl = gsap.timeline({ onComplete: () => goLms() });
+    clearTimeout(window.hiveSafety); // the show is running; its own end opens the LMS
+
+    tl.fromTo("#loader", { opacity: 0 }, { opacity: 1, duration: .5 }, 0)
+      // module badges burst out of the centre into an ellipse, drift, then get pulled into the hive
+      .fromTo(badges, { x: 0, y: 0, scale: 0, opacity: 0, rotation: () => rand(-120, 120) }, {
+        x: i => Math.cos(i / badges.length * 6.283 - 1.571) * W * .38,
+        y: i => Math.sin(i / badges.length * 6.283 - 1.571) * H * .33,
+        scale: 1, opacity: 1, rotation: 0, duration: 1.3, ease: "expo.out", stagger: .09 }, .4)
+      .to(badges, { x: () => `+=${rand(-30, 30)}`, y: () => `+=${rand(-24, 24)}`, rotation: () => rand(-8, 8), duration: 1.6, ease: "sine.inOut" }, 2.2)
+      .to(badges, { x: 0, y: 0, scale: .1, opacity: 0, rotation: () => rand(-200, 200), duration: .7, ease: "power3.in", stagger: { each: .05, from: "random" } }, 3.6)
+      // honeycomb logo snaps together
+      .from("#comb .cell", { scale: 0, opacity: 0, transformOrigin: "50% 50%", duration: .7, ease: "back.out(2.6)", stagger: .1 }, 4.3)
+      .fromTo("#comb", { rotation: -60 }, { rotation: 0, duration: 2, ease: "power3.out" }, 4.3)
+      .from("#comb .cell .ico", { opacity: 0, scale: .2, transformOrigin: "50% 50%", duration: .5, ease: "back.out(3)", stagger: .1 }, 4.6)
+      // wordmark
+      .from("#brand .l", { opacity: 0, yPercent: 70, rotationX: -100, transformOrigin: "50% 100%", duration: .9, ease: "back.out(1.7)", stagger: .06 }, 5.4)
+      .from(".by", { opacity: 0, y: 18, scale: 1.3, duration: 1, ease: "expo.out" }, 6.3)
+      .to(".shine", { x: "120%", duration: 1.1, ease: "power2.inOut" }, 7.1)
+      .to("#comb", { scale: 1.1, duration: .25, yoyo: true, repeat: 3, ease: "sine.inOut", transformOrigin: "50% 50%" }, 7.4)
+      // exit: fly through the logo into a golden flash
+      .to(".ld-foot", { opacity: 0, y: 20, duration: .4 }, 9.1)
+      .to(".ld-center", { scale: 7, opacity: 0, duration: .8, ease: "power3.in" }, 9.2)
+      .to("#ldFlash", { opacity: 1, duration: .45, ease: "power2.in" }, 9.55);
+
+    // progress bar + status lines
+    const prog = { p: 0 }; let shown = -1;
+    tl.to(prog, { p: 100, duration: 9, ease: "power1.inOut", onUpdate() {
+      const p = Math.round(prog.p);
+      $("ldBar").style.transform = `scaleX(${prog.p / 100})`; $("ldPct").textContent = p + "%";
+      const s = p === 100 ? STATUS.length : Math.min(Math.floor(p / 100 * STATUS.length), STATUS.length - 1);
+      if (s !== shown) {
+        shown = s;
+        $("ldStatus").textContent = STATUS[s] ?? "Welcome to TechHive";
+        gsap.fromTo("#ldStatus", { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .35 });
+      }
+    } }, 0);
+
+    // sound cues
+    [0, 1, 2, 3, 4, 5, 6].forEach(i => tl.call(() => beep([523, 587, 659, 784, 880, 988, 1047][i], .25, .1, "triangle"), null, 4.3 + i * .1));
+    tl.call(() => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 1.1, .14, "triangle"), i * 90)), null, 9.2);
+
+    renderer.setAnimationLoop(() => { update(tl.time()); composer.render(); });
+  }
+  addEventListener("hive:start", playShow);
+  if (!$("loader").hidden) playShow(); // Open was clicked before this script finished loading
+</script>
+</body>
+</html>
